@@ -852,9 +852,7 @@ void Gui::render(float a, bool mouseFree, int xMouse, int yMouse)
 #ifndef _FINAL_BUILD
 	MemSect(31);
 
-	// temporarily render overlay at all times so version is more obvious in bug reports
-	// we can turn this off once things stabilize 
-    if (true)// minecraft->options->renderDebug && minecraft->player != nullptr && minecraft->level != nullptr)
+	if (minecraft->options->renderDebug)
 	{
 		const int debugLeft = 1;
 		const int debugTop = 1;
@@ -874,7 +872,7 @@ void Gui::render(float a, bool mouseFree, int xMouse, int yMouse)
 
         lines.push_back(ClientConstants::VERSION_STRING);
         lines.push_back(ClientConstants::BRANCH_STRING);
-        if (minecraft->options->renderDebug && minecraft->player != nullptr && minecraft->level != nullptr)
+        if (minecraft->player != nullptr && minecraft->level != nullptr)
         {
             lines.push_back(minecraft->fpsString);
             lines.push_back(L"E: " + std::to_wstring(minecraft->level->getAllEntities().size())); // Could maybe use entity::shouldRender to work out how many are rendered but thats like expensive

@@ -29,6 +29,19 @@ function Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Die([string]$msg)  { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
 
 # ---------------------------------------------------------------------------
+# 0. Stamp version into Common/BuildVer.h before source is compiled
+# ---------------------------------------------------------------------------
+Step "Stamping version $Version into BuildVer.h"
+
+$BuildVerH = "$ClientSrc\Common\BuildVer.h"
+if (-not (Test-Path $BuildVerH)) { Die "BuildVer.h not found at $BuildVerH" }
+
+(Get-Content $BuildVerH) `
+    -replace '(?<=VER_PRODUCTVERSION_STR_W\s+L")[^"]*(?=")', $Version |
+    Set-Content $BuildVerH
+Write-Host "  BuildVer.h updated."
+
+# ---------------------------------------------------------------------------
 # 1. Build Minecraft.Client.exe
 # ---------------------------------------------------------------------------
 Step "Building Minecraft.Client ($Config)"
