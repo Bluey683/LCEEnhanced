@@ -36,25 +36,20 @@ __pycache__/
 
 # Generated assets (regenerate with generate_assets.py)
 LCE.Xbox/Assets/
-PackageContent/Assets/
 
-# PackageContent binaries (these come from source build or the game installation)
-PackageContent/*.dll
-PackageContent/*.exe
-PackageContent/music/
-PackageContent/Windows64/
-PackageContent/Windows64Media/
-PackageContent/redist64/
+# PackageContent — assembled package tree, not source
+PackageContent/
 
-# Source tree has its own .gitignore — treat it as a submodule boundary
+# Private local notes and handoff docs
+.local/
+
+# Source tree is the LCE codebase — excluded entirely
 source/
 
 # Logs
 *.log
-lce_launch.log
-xbox_init.log
 
-# One-off debug/patch scripts used during development — not part of the project
+# One-off debug/patch scripts used during development
 check_all_deps.ps1
 check_chain.ps1
 check_deps.ps1
@@ -83,6 +78,7 @@ patch_namespace.ps1
 patch_xbox_block.ps1
 patch_xbox_globals.ps1
 
+# OS
 Thumbs.db
 .DS_Store
 desktop.ini
