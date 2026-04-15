@@ -1,0 +1,5 @@
+EXPORTS
+    g_xbox_device
+    g_xbox_ctx
+    g_xbox_swapchain
+    g_xbox_featureLevel

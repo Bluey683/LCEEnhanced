@@ -45,9 +45,6 @@ PackageContent/
 XBOX_DEVMODE_PORT_PLAN.md
 *.plan.md
 
-# Source tree is the LCE codebase — excluded entirely
-source/
-
 # Logs
 *.log
 
