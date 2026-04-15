@@ -1,0 +1,88 @@
+# Build outputs
+_shimout/
+LCE.Xbox/x64/
+Shims/*/x64/
+x64/
+*.appx
+*.appxbundle
+*.appxupload
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+*.ilk
+*.pdb
+*.exp
+*.lib
+*.obj
+*.tlog/
+*.lastbuildstate
+Debug/
+Release/
+ipch/
+
+# Certificate (private key — never commit)
+*.pfx
+*.cer
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+
+# Generated assets (regenerate with generate_assets.py)
+LCE.Xbox/Assets/
+PackageContent/Assets/
+
+# PackageContent binaries (these come from source build or the game installation)
+PackageContent/*.dll
+PackageContent/*.exe
+PackageContent/music/
+PackageContent/Windows64/
+PackageContent/Windows64Media/
+PackageContent/redist64/
+
+# Source tree has its own .gitignore — treat it as a submodule boundary
+source/
+
+# Logs
+*.log
+lce_launch.log
+xbox_init.log
+
+# One-off debug/patch scripts used during development — not part of the project
+check_all_deps.ps1
+check_chain.ps1
+check_deps.ps1
+check_iggy_deps.ps1
+check_imports.ps1
+check_imports2.ps1
+check_vclibs.ps1
+check_xinput.ps1
+clean_frame_log.ps1
+find_crash_handler.ps1
+find_d3dc.ps1
+find_loop_lines.ps1
+find_phase.ps1
+find_titleid.ps1
+find_vclibs.ps1
+find_xbox_block.ps1
+find_xbox_sys.ps1
+fix_crash_handler.ps1
+fix_frame_counter.ps1
+inject_frame_log.ps1
+insert_gamemain.ps1
+insert_xbox_exports.ps1
+list_dlls.ps1
+patch_exe.ps1
+patch_namespace.ps1
+patch_xbox_block.ps1
+patch_xbox_globals.ps1
+
+Thumbs.db
+.DS_Store
+desktop.ini

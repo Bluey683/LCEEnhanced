@@ -1,0 +1,167 @@
+# build.ps1
+# Full build pipeline for LCE Xbox Dev Mode package.
+# Usage: .\build.ps1 [-Config Debug|Release]
+
+param(
+    [ValidateSet("Debug","Release")]
+    [string]$Config = "Release"
+)
+
+$ErrorActionPreference = "Stop"
+$Root       = $PSScriptRoot
+$SrcDir     = "$Root\source"
+$PkgContent = "$Root\PackageContent"
+$OutAppx    = "$Root\LCE_Xbox.appx"
+$ClientSrc  = "$SrcDir\Minecraft.Client"
+
+function Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
+function Die([string]$msg)  { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
+
+# ---------------------------------------------------------------------------
+# 1. Build Minecraft.Client.exe
+# ---------------------------------------------------------------------------
+Step "Building Minecraft.Client ($Config)"
+
+$BuildDir = "$SrcDir\build"
+if (-not (Test-Path $BuildDir)) {
+    cmake -S $SrcDir -B $BuildDir `
+        -G "Visual Studio 17 2022" -A x64 `
+        -DCMAKE_GENERATOR_INSTANCE="C:/Program Files/Microsoft Visual Studio/2022/Community" | Out-Null
+}
+cmake --build $BuildDir --config $Config --target MinecraftClient
+if ($LASTEXITCODE -ne 0) { Die "Minecraft.Client build failed" }
+
+# ---------------------------------------------------------------------------
+# 2. Build Shims + LCE.Xbox shell
+# ---------------------------------------------------------------------------
+Step "Building Shims + LCE.Xbox shell ($Config)"
+
+$MSBuild = &"${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+    -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe |
+    Select-Object -First 1
+if (-not $MSBuild) { Die "MSBuild not found." }
+
+# Build shims to a temp folder so we can control exactly what goes into PackageContent
+$ShimOut = "$Root\_shimout"
+if (Test-Path $ShimOut) { Remove-Item $ShimOut -Recurse -Force }
+New-Item -ItemType Directory -Path $ShimOut | Out-Null
+
+& $MSBuild "$Root\LCEDevMode.sln" /p:Configuration=$Config /p:Platform=x64 `
+    "/p:OutDir=$ShimOut\\" /m /nologo
+if ($LASTEXITCODE -ne 0) { Die "Shim/shell build failed" }
+
+# ---------------------------------------------------------------------------
+# 3. Assemble PackageContent — clean every time
+# ---------------------------------------------------------------------------
+Step "Assembling PackageContent"
+
+if (Test-Path $PkgContent) { Remove-Item $PkgContent -Recurse -Force }
+New-Item -ItemType Directory -Path $PkgContent | Out-Null
+
+$GameBuildDir = "$SrcDir\build\$Config"
+if (-not (Test-Path $GameBuildDir)) { Die "Game build output not found at $GameBuildDir" }
+
+# 1. Executable / DLL
+Copy-Item "$GameBuildDir\MinecraftClient.dll" $PkgContent -Force -ErrorAction SilentlyContinue
+Copy-Item "$GameBuildDir\MinecraftClient.exe" $PkgContent -Force -ErrorAction SilentlyContinue
+
+# 2. Redistributable DLLs (iggy_w64.dll, mss64.dll etc.)
+#    CMake copies source\x64\Release -> build root at configure time
+if (Test-Path "$SrcDir\x64\Release") {
+    robocopy "$SrcDir\x64\Release" $PkgContent /S /E /MT /R:0 /W:0 /NP | Out-Null
+}
+Get-ChildItem "$BuildDir\*.dll" | Copy-Item -Destination $PkgContent -Force
+
+# XINPUT9_1_0.dll — not present on Xbox by default
+Copy-Item "$env:SystemRoot\System32\XINPUT9_1_0.dll" $PkgContent -Force
+# Note: D3DCompiler_47.dll and WINMM.dll intentionally NOT bundled —
+# their dependency chains include PC-only DLLs not present on Xbox.
+
+# 3. Game assets — mirrors the CMake robocopy exactly:
+#    source\Minecraft.Client -> PackageContent, excluding source files and console-specific dirs
+robocopy $ClientSrc $PkgContent /S /E /MT /R:0 /W:0 /NP `
+    /XF "*.cpp" "*.c" "*.h" "*.hpp" "*.asm" `
+        "*.xml" "*.lang" "*.vcxproj" "*.vcxproj.*" "*.sln" `
+        "*.docx" "*.xls" "*.bat" "*.cmd" "*.ps1" "*.py" "*Test*" `
+        "*.sfo" "*.at9" "*.sig" "*.trp" "*.TRP" "keystone_vita" `
+        "icon0.png" "pic0.png" "pic1.png" "snd0.at9" "nptitle.dat" "param*.sfo" `
+        "*.gameconfig" "*.spa" `
+    /XD "Durango*" "Orbis*" "PS*" "Xbox" "sce_sys" "TROPDIR" "NPWR*" "pkgRedirects" "GameConfig" | Out-Null
+
+# 4. Windows64Media — mirrors the CMake DurangoMedia patch step
+if (Test-Path "$ClientSrc\DurangoMedia") {
+    $wm = "$PkgContent\Windows64Media"
+    New-Item -ItemType Directory -Path $wm -Force | Out-Null
+    robocopy "$ClientSrc\DurangoMedia" $wm /S /E /MT /R:0 /W:0 /NP `
+        /XF "*.h" "*.xml" "*.lang" "*.bat" | Out-Null
+}
+
+# 5. Shims + LCE.Xbox.exe from temp shim output — only the DLLs and EXE we want
+@("dxgi.dll","xactengine3_7.dll","LCE.Xbox.exe") | ForEach-Object {
+    $f = "$ShimOut\$_"
+    if (Test-Path $f) { Copy-Item $f $PkgContent -Force }
+    else { Write-Warning "Shim output missing: $_" }
+}
+
+# 6. Manifest and UWP assets
+Copy-Item "$Root\LCE.Xbox\Package.appxmanifest" "$PkgContent\AppxManifest.xml" -Force
+if (Test-Path "$Root\LCE.Xbox\Assets") {
+    Copy-Item "$Root\LCE.Xbox\Assets" "$PkgContent\Assets" -Recurse -Force
+}
+
+Write-Host "PackageContent top-level:"
+Get-ChildItem $PkgContent | Format-Table Name, Length -AutoSize
+
+# ---------------------------------------------------------------------------
+# 4. Create .appx
+# ---------------------------------------------------------------------------
+Step "Creating .appx"
+
+$MakeAppx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe |
+    Where-Object { $_.FullName -match "\\x64\\" } |
+    Sort-Object FullName -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $MakeAppx) { Die "makeappx.exe (x64) not found." }
+Write-Host "  Using: $MakeAppx"
+
+if (Test-Path $OutAppx) { Remove-Item $OutAppx -Force }
+& $MakeAppx pack /d $PkgContent /p $OutAppx /nv
+if ($LASTEXITCODE -ne 0) { Die "makeappx failed" }
+
+# ---------------------------------------------------------------------------
+# 5. Sign
+# ---------------------------------------------------------------------------
+Step "Signing .appx"
+
+$CertPath = "$Root\LCE_DevMode.pfx"
+$CertPass = "devmode"
+
+if (-not (Test-Path $CertPath)) {
+    Write-Host "  Generating self-signed certificate..."
+    $cert = New-SelfSignedCertificate `
+        -Type Custom -Subject "CN=BanditVault" `
+        -KeyUsage DigitalSignature `
+        -FriendlyName "LCE DevMode Cert" `
+        -CertStoreLocation "Cert:\CurrentUser\My" `
+        -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3","2.5.29.19={text}")
+    $secPwd = ConvertTo-SecureString -String $CertPass -Force -AsPlainText
+    Export-PfxCertificate -Cert $cert -FilePath $CertPath -Password $secPwd | Out-Null
+    Write-Host "  Certificate saved to $CertPath"
+}
+
+$SignTool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+    Where-Object { $_.FullName -match "\\x64\\" } |
+    Sort-Object FullName -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $SignTool) { Die "signtool.exe not found." }
+
+& $SignTool sign /fd SHA256 /p $CertPass /f $CertPath $OutAppx
+if ($LASTEXITCODE -ne 0) { Die "signtool failed" }
+
+# ---------------------------------------------------------------------------
+# Done
+# ---------------------------------------------------------------------------
+Write-Host "`n==> Build complete!" -ForegroundColor Green
+Write-Host "    Package : $OutAppx"
+Write-Host "    PC test : Run PackageContent\MinecraftClient.exe directly"
+Write-Host "    Xbox    : Device Portal -> My games & apps -> Add -> LCE_Xbox.appx"
