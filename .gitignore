@@ -40,8 +40,10 @@ LCE.Xbox/Assets/
 # PackageContent — assembled package tree, not source
 PackageContent/
 
-# Private local notes and handoff docs
+# Private local notes, handoff docs, and planning documents
 .local/
+XBOX_DEVMODE_PORT_PLAN.md
+*.plan.md
 
 # Source tree is the LCE codebase — excluded entirely
 source/
