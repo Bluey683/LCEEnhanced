@@ -74,7 +74,7 @@ python generate_assets.py
 Produces a signed `LCE_Xbox.appx` in the project root.
 
 ### 3. Deploy to Xbox
-1. Open Xbox Device Portal: `http://<xbox-ip>:11443`
+1. Open Xbox Device Portal: `https://<xbox-ip>:11443`
 2. Go to **My games & apps → Add** and upload `LCE_Xbox.appx`
 3. Launch from the Dev Home dashboard
 4. In Dev Home, highlight the app → **View** button → **View details** → set App type to **Game**
