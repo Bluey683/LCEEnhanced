@@ -526,6 +526,28 @@ extern "C" __declspec(dllexport) void* g_xbox_ctx          = nullptr;
 extern "C" __declspec(dllexport) void* g_xbox_swapchain    = nullptr;
 extern "C" __declspec(dllexport) UINT  g_xbox_featureLevel = 0;
 
+// ---------------------------------------------------------------------------
+// Xbox keyboard bridge — called by LCE.Xbox.exe from CoreWindow events
+// Feeds characters/keys directly into g_KBMInput so Screen::tick()'s
+// ConsumeChar drain dispatches them to ChatScreen::keyPressed as normal.
+// ---------------------------------------------------------------------------
+extern "C" __declspec(dllexport) void XboxOnChar(wchar_t c)
+{
+    g_KBMInput.OnChar(c);
+}
+extern "C" __declspec(dllexport) void XboxOnKeyDown(int vk)
+{
+    g_KBMInput.OnKeyDown(vk);
+}
+
+// Flag: 1 while ChatScreen is the active screen, 0 otherwise.
+// Written by game thread, read by CoreWindow thread (volatile LONG = atomic on x64).
+volatile LONG g_xbox_chatOpen = 0;
+extern "C" __declspec(dllexport) int XboxIsChatOpen()
+{
+    return (int)g_xbox_chatOpen;
+}
+
 // Xbox Dev Mode progress log ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â defined early so all functions below can use it
 // ---------------------------------------------------------------------------
 static void XboxLog(const char* msg)
@@ -2187,6 +2209,9 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 			pMinecraft->setScreen(new ChatScreen());
 			SetFocus(g_hWnd);
 		}
+
+		// Keep chatOpen flag in sync — App.cpp reads this to show/hide the Xbox InputPane keyboard
+		g_xbox_chatOpen = (pMinecraft && pMinecraft->screen && dynamic_cast<ChatScreen*>(pMinecraft->screen)) ? 1L : 0L;
 
 #if 0
 		// has the game defined profile data been changed (by a profile load)

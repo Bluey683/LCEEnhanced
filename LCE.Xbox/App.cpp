@@ -6,6 +6,7 @@
 #include <wrl/wrappers/corewrappers.h>
 #include <windows.applicationmodel.core.h>
 #include <windows.ui.core.h>
+#include <windows.ui.viewmanagement.h>
 #include <windows.foundation.h>
 #include <windows.system.h>
 #include <dxgi1_2.h>
@@ -42,7 +43,15 @@ static bool OpenSharedMem() {
     return true;
 }
 
-typedef int (WINAPI* GameMainFn)(ID3D11Device*, ID3D11DeviceContext*, IDXGISwapChain*, D3D_FEATURE_LEVEL);
+typedef int  (WINAPI* GameMainFn)(ID3D11Device*, ID3D11DeviceContext*, IDXGISwapChain*, D3D_FEATURE_LEVEL);
+typedef void (*PfnXboxOnChar)(wchar_t);
+typedef void (*PfnXboxOnKeyDown)(int);
+typedef int  (*PfnXboxIsChatOpen)();
+
+// Set by GameThread after DLL is loaded; read from CoreWindow thread (lambdas check for null).
+static PfnXboxOnChar    g_pfnXboxOnChar    = nullptr;
+static PfnXboxOnKeyDown g_pfnXboxOnKeyDown = nullptr;
+static PfnXboxIsChatOpen g_pfnXboxIsChatOpen = nullptr;
 
 // Game thread entry — loads MinecraftClient.dll and calls GameMain
 struct GameThreadArgs { wchar_t dllPath[MAX_PATH]; wchar_t logDir[MAX_PATH]; };
@@ -66,6 +75,10 @@ static DWORD WINAPI GameThread(LPVOID param) {
         WriteLog(logDir, L"GameMain export not found");
         FreeLibrary(hGame); return 1;
     }
+    // Keyboard bridge — used by CoreWindow event handlers to feed into g_KBMInput
+    g_pfnXboxOnChar     = (PfnXboxOnChar)    GetProcAddress(hGame, "XboxOnChar");
+    g_pfnXboxOnKeyDown  = (PfnXboxOnKeyDown) GetProcAddress(hGame, "XboxOnKeyDown");
+    g_pfnXboxIsChatOpen = (PfnXboxIsChatOpen)GetProcAddress(hGame, "XboxIsChatOpen");
     WriteLog(logDir, L"GameThread: calling GameMain...");
     gameMain(g_device.Get(), g_ctx.Get(), g_swapChain.Get(), g_fl);
     WriteLog(logDir, L"GameThread: GameMain returned");
@@ -111,6 +124,49 @@ public:
             }
         }
 
+        // Route CoreWindow keyboard events into the game's g_KBMInput so
+        // Screen::tick()'s ConsumeChar drain feeds ChatScreen::keyPressed.
+        // CharacterReceived fires for every printable character plus backspace (0x08)
+        // and enter (0x0D) from the InputPane.  KeyDown handles Escape separately
+        // because it never produces a character event.
+        {
+            EventRegistrationToken charToken = {}, keyToken = {};
+
+            window->add_CharacterReceived(
+                Callback<ABI::Windows::Foundation::ITypedEventHandler<
+                    ABI::Windows::UI::Core::CoreWindow*,
+                    ABI::Windows::UI::Core::CharacterReceivedEventArgs*>>(
+                    [](ABI::Windows::UI::Core::ICoreWindow*,
+                       ABI::Windows::UI::Core::ICharacterReceivedEventArgs* args) -> HRESULT
+                    {
+                        if (!g_pfnXboxOnChar) return S_OK;
+                        UINT32 code = 0;
+                        args->get_KeyCode(&code);
+                        // printable + backspace (0x08) + enter (0x0D)
+                        if (code >= 0x20 || code == 0x08 || code == 0x0D)
+                            g_pfnXboxOnChar(static_cast<wchar_t>(code));
+                        return S_OK;
+                    }).Get(),
+                &charToken);
+
+            window->add_KeyDown(
+                Callback<ABI::Windows::Foundation::ITypedEventHandler<
+                    ABI::Windows::UI::Core::CoreWindow*,
+                    ABI::Windows::UI::Core::KeyEventArgs*>>(
+                    [](ABI::Windows::UI::Core::ICoreWindow*,
+                       ABI::Windows::UI::Core::IKeyEventArgs* args) -> HRESULT
+                    {
+                        ABI::Windows::System::VirtualKey vk =
+                            ABI::Windows::System::VirtualKey_None;
+                        args->get_VirtualKey(&vk);
+                        // Escape doesn't produce a CharacterReceived event
+                        if (vk == ABI::Windows::System::VirtualKey_Escape && g_pfnXboxOnKeyDown)
+                            g_pfnXboxOnKeyDown(VK_ESCAPE);
+                        return S_OK;
+                    }).Get(),
+                &keyToken);
+        }
+
         window->Activate();
         return S_OK;
     }
@@ -152,8 +208,33 @@ public:
         // Main loop: pump CoreWindow events + service Present requests
         ComPtr<ICoreDispatcher> dispatcher;
         m_window->get_Dispatcher(&dispatcher);
+
+        // InputPane: shows the Xbox soft keyboard when ChatScreen is active.
+        // TryShow/TryHide are on IInputPane2 — QI from the base IInputPane.
+        // Must be obtained on the CoreWindow thread.
+        ComPtr<ABI::Windows::UI::ViewManagement::IInputPane2> inputPane;
+        {
+            ComPtr<ABI::Windows::UI::ViewManagement::IInputPaneStatics> statics;
+            ComPtr<ABI::Windows::UI::ViewManagement::IInputPane> pane1;
+            if (SUCCEEDED(GetActivationFactory(
+                    HStringReference(RuntimeClass_Windows_UI_ViewManagement_InputPane).Get(),
+                    &statics)) && SUCCEEDED(statics->GetForCurrentView(&pane1)))
+                pane1.As(&inputPane); // QI to IInputPane2
+        }
+        bool lastChatOpen = false;
+
         while (WaitForSingleObject(hThread, 0) == WAIT_TIMEOUT) {
             dispatcher->ProcessEvents(CoreProcessEventsOption_ProcessAllIfPresent);
+
+            // Show/hide Xbox soft keyboard in sync with ChatScreen open state
+            if (inputPane && g_pfnXboxIsChatOpen) {
+                const bool chatOpen = g_pfnXboxIsChatOpen() != 0;
+                boolean bResult = FALSE;
+                if (chatOpen && !lastChatOpen)  inputPane->TryShow(&bResult);
+                if (!chatOpen && lastChatOpen)  inputPane->TryHide(&bResult);
+                lastChatOpen = chatOpen;
+            }
+
             // Service Present requests from game thread (must happen on CoreWindow thread)
             if (g_pShared && g_pShared->presentState == LCE_PRESENT_REQUESTED) {
                 IDXGISwapChain* sc = static_cast<IDXGISwapChain*>(g_pShared->pSwapChain);

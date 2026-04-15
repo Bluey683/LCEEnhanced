@@ -1,17 +1,28 @@
 # build.ps1
 # Full build pipeline for LCE Xbox Dev Mode package.
-# Usage: .\build.ps1 [-Config Debug|Release]
+# Usage: .\build.ps1 [-Config Debug|Release] [-Version 1.0.0.0]
 
 param(
     [ValidateSet("Debug","Release")]
-    [string]$Config = "Release"
+    [string]$Config = "Release",
+
+    # Four-part version stamped into AppxManifest Identity and the output filename.
+    # Must be in W.X.Y.Z format (all components 0-65535). Defaults to 1.0.0.0.
+    [string]$Version = "1.0.0.0"
 )
 
 $ErrorActionPreference = "Stop"
+
+# Validate version format (W.X.Y.Z, each component 0-65535)
+if ($Version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+    Write-Host "ERROR: -Version must be in W.X.Y.Z format (e.g. 1.2.0.0)" -ForegroundColor Red
+    exit 1
+}
+
 $Root       = $PSScriptRoot
 $SrcDir     = "$Root\source"
 $PkgContent = "$Root\PackageContent"
-$OutAppx    = "$Root\LCE_Xbox.appx"
+$OutAppx    = "$Root\LCE_Xbox_$Version.appx"
 $ClientSrc  = "$SrcDir\Minecraft.Client"
 
 function Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
@@ -103,8 +114,13 @@ if (Test-Path "$ClientSrc\DurangoMedia") {
     else { Write-Warning "Shim output missing: $_" }
 }
 
-# 6. Manifest and UWP assets
-Copy-Item "$Root\LCE.Xbox\Package.appxmanifest" "$PkgContent\AppxManifest.xml" -Force
+# 6. Manifest and UWP assets — stamp the requested version into Identity before packaging
+$manifestDest = "$PkgContent\AppxManifest.xml"
+Copy-Item "$Root\LCE.Xbox\Package.appxmanifest" $manifestDest -Force
+(Get-Content $manifestDest) `
+    -replace '(?<=<Identity\b[^>]*\bVersion=")[^"]*(?=")', $Version |
+    Set-Content $manifestDest
+Write-Host "  Manifest version stamped: $Version"
 if (Test-Path "$Root\LCE.Xbox\Assets") {
     Copy-Item "$Root\LCE.Xbox\Assets" "$PkgContent\Assets" -Recurse -Force
 }
@@ -162,6 +178,7 @@ if ($LASTEXITCODE -ne 0) { Die "signtool failed" }
 # Done
 # ---------------------------------------------------------------------------
 Write-Host "`n==> Build complete!" -ForegroundColor Green
+Write-Host "    Version : $Version"
 Write-Host "    Package : $OutAppx"
 Write-Host "    PC test : Run PackageContent\MinecraftClient.exe directly"
-Write-Host "    Xbox    : Device Portal -> My games & apps -> Add -> LCE_Xbox.appx"
+Write-Host "    Xbox    : Device Portal -> My games & apps -> Add -> $(Split-Path $OutAppx -Leaf)"
