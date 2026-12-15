@@ -1,4 +1,5 @@
 name: Build UWP Package
+# Re-run after updating the legacy-library linker compatibility settings.
 
 on:
   workflow_dispatch:
