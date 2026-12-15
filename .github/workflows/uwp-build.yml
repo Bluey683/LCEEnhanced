@@ -64,6 +64,29 @@ jobs:
           Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -ErrorAction Stop |
             Select-Object -ExpandProperty Name
 
+      - name: Restore Windows x64 import libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $base = "https://raw.githubusercontent.com/Minecraft-Community-Edition/client/513814fc81faefdf38db463381c672541b6a7428/Minecraft.Client/Windows64"
+          $files = @(
+            @{ Path = "Iggy/lib/iggy_w64.lib"; Url = "$base/Iggy/lib/iggy_w64.lib" },
+            @{ Path = "Iggy/lib/iggyperfmon_w64.lib"; Url = "$base/Iggy/lib/iggyperfmon_w64.lib" },
+            @{ Path = "Iggy/lib/iggyexpruntime_w64.lib"; Url = "$base/Iggy/lib/iggyexpruntime_w64.lib" },
+            @{ Path = "4JLibs/libs/4J_Input.lib"; Url = "$base/4JLibs/libs/4J_Input.lib" },
+            @{ Path = "4JLibs/libs/4J_Storage.lib"; Url = "$base/4JLibs/libs/4J_Storage.lib" },
+            @{ Path = "4JLibs/libs/4J_Render_PC.lib"; Url = "$base/4JLibs/libs/4J_Render_PC.lib" }
+          )
+          foreach ($file in $files) {
+            $destination = Join-Path $PWD ("source/Minecraft.Client/Windows64/" + $file.Path)
+            New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+            Invoke-WebRequest -Uri $file.Url -OutFile $destination
+            if (-not (Test-Path $destination) -or (Get-Item $destination).Length -eq 0) {
+              throw "Required library download failed: $($file.Path)"
+            }
+            Write-Host "Restored $($file.Path)"
+          }
+
       - name: Build and package UWP
         shell: pwsh
         run: |
