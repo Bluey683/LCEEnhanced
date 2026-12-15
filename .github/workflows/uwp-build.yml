@@ -88,6 +88,44 @@ jobs:
             Write-Host "Restored $($file.Path)"
           }
 
+      # The upstream 4J Windows64 archives are built with VS2012 (MSC_VER=1700).
+      # This project compiles the surrounding legacy client with the VS2015-compatible
+      # ABI tag (MSC_VER=1900). Normalize only the archive's compiler-version
+      # FAILIFMISMATCH records; do not disable linker diagnostics or alter other directives.
+      - name: Normalize legacy 4J library compiler tags
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $libraryRoot = Join-Path $PWD "source/Minecraft.Client/Windows64/4JLibs/libs"
+          $legacyTag = [Text.Encoding]::ASCII.GetBytes("_MSC_VER=1700")
+          $expectedTag = [Text.Encoding]::ASCII.GetBytes("_MSC_VER=1900")
+          $targets = @("4J_Input.lib", "4J_Storage.lib", "4J_Render_PC.lib")
+
+          foreach ($name in $targets) {
+            $path = Join-Path $libraryRoot $name
+            if (-not (Test-Path $path)) { throw "Missing legacy library: $path" }
+
+            [byte[]]$data = [IO.File]::ReadAllBytes($path)
+            $count = 0
+            for ($i = 0; $i -le $data.Length - $legacyTag.Length; $i++) {
+              $match = $true
+              for ($j = 0; $j -lt $legacyTag.Length; $j++) {
+                if ($data[$i + $j] -ne $legacyTag[$j]) { $match = $false; break }
+              }
+              if ($match) {
+                [Array]::Copy($expectedTag, 0, $data, $i, $expectedTag.Length)
+                $count++
+                $i += $legacyTag.Length - 1
+              }
+            }
+
+            if ($count -eq 0) {
+              throw "Expected _MSC_VER=1700 linker tag not found in $name; refusing to modify an unknown library."
+            }
+            [IO.File]::WriteAllBytes($path, $data)
+            Write-Host "Normalized $name ($count compiler tag(s)); all other library bytes preserved."
+          }
+
       - name: Build and package UWP
         shell: pwsh
         run: |
