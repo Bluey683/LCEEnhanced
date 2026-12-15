@@ -47,10 +47,11 @@ Write-Host "  BuildVer.h updated."
 Step "Building Minecraft.Client ($Config)"
 
 $BuildDir = "$SrcDir\build"
-if (-not (Test-Path $BuildDir)) {
-    cmake -S $SrcDir -B $BuildDir `
-        -G "Visual Studio 17 2022" -A x64 `
-        -DCMAKE_GENERATOR_INSTANCE="C:/Program Files/Microsoft Visual Studio/2022/Community" | Out-Null
+if (-not (Test-Path "$BuildDir\CMakeCache.txt")) {
+    # Let CMake discover the Visual Studio 2022 instance installed on the runner.
+    # Do not hard-code the Community edition path.
+    cmake -S $SrcDir -B $BuildDir -G "Visual Studio 17 2022" -A x64
+    if ($LASTEXITCODE -ne 0) { Die "CMake configuration failed" }
 }
 cmake --build $BuildDir --config $Config --target MinecraftClient
 if ($LASTEXITCODE -ne 0) { Die "Minecraft.Client build failed" }
