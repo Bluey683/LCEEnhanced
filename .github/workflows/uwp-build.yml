@@ -1,5 +1,5 @@
 name: Build UWP Package
-# Re-run after updating the legacy-library linker compatibility settings.
+# Build validation after removing the unsupported linker ignore option.
 
 on:
   workflow_dispatch:
