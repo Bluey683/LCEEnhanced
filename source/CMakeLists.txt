@@ -64,9 +64,6 @@ if(MSVC)
   configure_msvc_target(MinecraftClient)
   target_link_options(MinecraftClient PRIVATE
     $<$<CONFIG:Release>:/LTCG /INCREMENTAL:NO>
-    # The bundled 4J static libraries were built with VS2012 (MSC_VER=1700).
-    # Ignore only the compiler-version mismatch metadata when linking with VS2022.
-    /IGNORE:2038
     /DEF:"${CMAKE_CURRENT_SOURCE_DIR}/Minecraft.Client/Windows64/xbox_exports.def"
   )
 endif()
