@@ -63,10 +63,25 @@ static DWORD WINAPI GameThread(LPVOID param) {
     delete args;
 
     WriteLog(logDir, L"GameThread: loading MinecraftClient.dll...");
-    HMODULE hGame = LoadLibraryW(dllPath);
+    // Load dependent DLLs from the same package directory as MinecraftClient.dll.
+    // LoadLibraryW alone does not guarantee that sibling DLLs are searched when
+    // the primary module is supplied by absolute path.
+    HMODULE hGame = LoadLibraryExW(
+        dllPath, nullptr,
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     if (!hGame) {
-        wchar_t msg[64]; swprintf_s(msg, L"LoadLibrary FAILED err=0x%X", GetLastError());
-        WriteLog(logDir, msg); return 1;
+        const DWORD error = GetLastError();
+        wchar_t msg[512] = {};
+        wchar_t* description = nullptr;
+        FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
+                       FORMAT_MESSAGE_IGNORE_INSERTS,
+                       nullptr, error, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
+                       reinterpret_cast<LPWSTR>(&description), 0, nullptr);
+        swprintf_s(msg, L"LoadLibraryEx FAILED path=%s err=0x%08X (%s)",
+                   dllPath, error, description ? description : L"no system description");
+        WriteLog(logDir, msg);
+        if (description) LocalFree(description);
+        return 1;
     }
     WriteLog(logDir, L"GameThread: DLL loaded, finding GameMain...");
 
