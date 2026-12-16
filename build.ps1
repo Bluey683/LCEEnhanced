@@ -128,7 +128,48 @@ if (Test-Path "$ClientSrc\DurangoMedia") {
     else { Write-Warning "Shim output missing: $_" }
 }
 
-# 6. Manifest and UWP assets — stamp the requested version into Identity before packaging
+# 6. Generate the UWP visual assets declared by Package.appxmanifest.
+# The game asset robocopy above excludes Durango*, so these must be staged explicitly.
+Step "Preparing UWP visual assets"
+
+$AssetSource = "$ClientSrc\Durango"
+$AssetDest = "$PkgContent\Assets"
+New-Item -ItemType Directory -Path $AssetDest -Force | Out-Null
+
+Add-Type -AssemblyName System.Drawing
+function Write-ScaledPng([string]$Source, [string]$Destination, [int]$Width, [int]$Height) {
+    if (-not (Test-Path $Source)) { Die "Required UWP source image not found: $Source" }
+    $inputImage = [System.Drawing.Image]::FromFile($Source)
+    try {
+        $bitmap = New-Object System.Drawing.Bitmap($Width, $Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+                $graphics.Clear([System.Drawing.Color]::Transparent)
+                $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+                $scale = [Math]::Min($Width / $inputImage.Width, $Height / $inputImage.Height)
+                $drawWidth = [int][Math]::Round($inputImage.Width * $scale)
+                $drawHeight = [int][Math]::Round($inputImage.Height * $scale)
+                $x = [int](($Width - $drawWidth) / 2)
+                $y = [int](($Height - $drawHeight) / 2)
+                $graphics.DrawImage($inputImage, $x, $y, $drawWidth, $drawHeight)
+            } finally { $graphics.Dispose() }
+            $bitmap.Save($Destination, [System.Drawing.Imaging.ImageFormat]::Png)
+        } finally { $bitmap.Dispose() }
+    } finally { $inputImage.Dispose() }
+    if (-not (Test-Path $Destination) -or (Get-Item $Destination).Length -eq 0) {
+        Die "Failed to generate UWP visual asset: $Destination"
+    }
+}
+
+Write-ScaledPng "$AssetSource\SmallLogo.png" "$AssetDest\Square150x150Logo.png" 150 150
+Write-ScaledPng "$AssetSource\SmallLogo.png" "$AssetDest\Square44x44Logo.png" 44 44
+Write-ScaledPng "$AssetSource\WideLogo.png" "$AssetDest\Wide310x150Logo.png" 310 150
+Write-ScaledPng "$AssetSource\StoreLogo.png" "$AssetDest\StoreLogo.png" 50 50
+Write-ScaledPng "$AssetSource\SplashScreen.png" "$AssetDest\SplashScreen.png" 620 300
+
+# 7. Manifest and UWP assets — stamp the requested version into Identity before packaging
 $manifestDest = "$PkgContent\AppxManifest.xml"
 Copy-Item "$Root\LCE.Xbox\Package.appxmanifest" $manifestDest -Force
 (Get-Content $manifestDest) `
