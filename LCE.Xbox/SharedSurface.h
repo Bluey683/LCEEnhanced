@@ -1,7 +1,7 @@
 #pragma once
 #include <windows.h>
 
-#define LCE_SHARED_MEMORY_NAME L"Global\\LCE_SURFACE_DATA"
+#define LCE_SHARED_MEMORY_NAME L"Local\\LCE_SURFACE_DATA"
 
 #define LCE_STATE_WAITING      0
 #define LCE_STATE_SC_REQUESTED 1
