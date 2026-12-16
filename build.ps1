@@ -7,8 +7,8 @@ param(
     [string]$Config = "Release",
 
     # Four-part version stamped into AppxManifest Identity and the output filename.
-    # Must be in W.X.Y.Z format (all components 0-65535). Defaults to 1.0.0.0.
-    [string]$Version = "1.0.0.0"
+    # Must be in W.X.Y.Z format (all components 0-65535). Defaults to 1.0.0.1.
+    [string]$Version = "1.0.0.1"
 )
 
 $ErrorActionPreference = "Stop"
