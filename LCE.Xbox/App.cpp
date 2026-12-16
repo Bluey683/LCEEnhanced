@@ -193,6 +193,19 @@ public:
         }
         WriteLog(workDir, L"D3D ready");
 
+        // Publish the CoreWindow and D3D objects before loading the game/shims.
+        // The DXGI shim opens this same Local namespace mapping.
+        if (g_pShared) {
+            g_pShared->coreWindowUnknown = static_cast<IUnknown*>(m_window.Get());
+            g_pShared->width = 0;  // 0 = use the current CoreWindow size
+            g_pShared->height = 0;
+            g_pShared->launcherPid = GetCurrentProcessId();
+            g_pShared->pDevice = g_device.Get();
+            g_pShared->pImmediateContext = g_ctx.Get();
+            g_pShared->pSwapChain = g_swapChain.Get();
+            InterlockedExchange(&g_pShared->state, LCE_STATE_SC_READY);
+        }
+
         // Launch game on a background thread (same process — no cross-process issues)
         wchar_t dllPath[MAX_PATH];
         swprintf_s(dllPath, L"%s\\MinecraftClient.dll", workDir);
@@ -270,9 +283,11 @@ private:
         if (FAILED(hr)) return hr;
 
         DXGI_SWAP_CHAIN_DESC1 sd = {};
-        sd.Width=1920; sd.Height=1080; sd.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
-        sd.SampleDesc={1,0};
-        sd.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT;
+        // Let DXGI size the CoreWindow swap chain to the active Xbox display mode.
+        // UWP CoreWindow uses the flip-sequential presentation model.
+        sd.Width=0; sd.Height=0; sd.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
+        sd.SampleDesc.Count=1; sd.SampleDesc.Quality=0;
+        sd.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
         sd.BufferCount=2; sd.SwapEffect=DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
         sd.Scaling=DXGI_SCALING_STRETCH; sd.AlphaMode=DXGI_ALPHA_MODE_IGNORE;
 
