@@ -24,7 +24,7 @@
   </Resources>
 
   <Applications>
-    <Application Id="App" Executable="LCE.Xbox.exe" EntryPoint="LCE.App">
+    <Application Id="App" Executable="LCE.Xbox.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="LCE Port"
         Square150x150Logo="Assets\Square150x150Logo.png"
