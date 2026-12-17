@@ -87,8 +87,20 @@ $GameBuildDir = "$SrcDir\build\$Config"
 if (-not (Test-Path $GameBuildDir)) { Die "Game build output not found at $GameBuildDir" }
 
 # 1. Executable / DLL
-Copy-Item "$GameBuildDir\MinecraftClient.dll" $PkgContent -Force -ErrorAction SilentlyContinue
-Copy-Item "$GameBuildDir\MinecraftClient.exe" $PkgContent -Force -ErrorAction SilentlyContinue
+$GameDll = Join-Path $GameBuildDir "MinecraftClient.dll"
+if (-not (Test-Path -LiteralPath $GameDll -PathType Leaf)) {
+    Die "MinecraftClient.dll was not produced at $GameDll; refusing to create a package that cannot launch."
+}
+Copy-Item -LiteralPath $GameDll -Destination $PkgContent -Force -ErrorAction Stop
+$GameExe = Join-Path $GameBuildDir "MinecraftClient.exe"
+if (Test-Path -LiteralPath $GameExe -PathType Leaf) {
+    Copy-Item -LiteralPath $GameExe -Destination $PkgContent -Force -ErrorAction Stop
+}
+$PackagedGameDll = Join-Path $PkgContent "MinecraftClient.dll"
+if (-not (Test-Path -LiteralPath $PackagedGameDll -PathType Leaf)) {
+    Die "MinecraftClient.dll is missing from PackageContent after staging."
+}
+Write-Host "  Staged MinecraftClient.dll ($((Get-Item $PackagedGameDll).Length) bytes)"
 
 # 2. Redistributable DLLs (iggy_w64.dll, mss64.dll etc.)
 #    CMake copies source\x64\Release -> build root at configure time
