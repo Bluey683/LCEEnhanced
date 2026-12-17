@@ -63,12 +63,21 @@ static DWORD WINAPI GameThread(LPVOID param) {
     delete args;
 
     WriteLog(logDir, L"GameThread: loading MinecraftClient.dll...");
-    // Load dependent DLLs from the same package directory as MinecraftClient.dll.
-    // LoadLibraryW alone does not guarantee that sibling DLLs are searched when
-    // the primary module is supplied by absolute path.
-    HMODULE hGame = LoadLibraryExW(
-        dllPath, nullptr,
-        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    // MinecraftClient.dll is deployed inside this MSIX/UWP package.
+    // LoadPackagedLibrary resolves the module through the package dependency
+    // graph; loading an absolute WindowsApps path with LoadLibraryEx can fail
+    // when the package loader cannot resolve one of the packaged dependencies.
+    const DWORD fileAttributes = GetFileAttributesW(dllPath);
+    if (fileAttributes == INVALID_FILE_ATTRIBUTES) {
+        const DWORD fileError = GetLastError();
+        wchar_t msg[512] = {};
+        swprintf_s(msg, L"MinecraftClient.dll missing at path=%s err=0x%08X",
+                   dllPath, fileError);
+        WriteLog(logDir, msg);
+        return 1;
+    }
+    WriteLog(logDir, L"MinecraftClient.dll exists; loading from package graph...");
+    HMODULE hGame = LoadPackagedLibrary(L"MinecraftClient.dll", 0);
     if (!hGame) {
         const DWORD error = GetLastError();
         wchar_t msg[512] = {};
@@ -77,7 +86,7 @@ static DWORD WINAPI GameThread(LPVOID param) {
                        FORMAT_MESSAGE_IGNORE_INSERTS,
                        nullptr, error, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
                        reinterpret_cast<LPWSTR>(&description), 0, nullptr);
-        swprintf_s(msg, L"LoadLibraryEx FAILED path=%s err=0x%08X (%s)",
+        swprintf_s(msg, L"LoadPackagedLibrary FAILED path=%s err=0x%08X (%s)",
                    dllPath, error, description ? description : L"no system description");
         WriteLog(logDir, msg);
         if (description) LocalFree(description);
