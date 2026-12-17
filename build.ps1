@@ -192,6 +192,29 @@ if (Test-Path "$Root\LCE.Xbox\Assets") {
     Copy-Item "$Root\LCE.Xbox\Assets" "$PkgContent\Assets" -Recurse -Force
 }
 
+# Diagnose the PE import table and staged DLL inventory. This identifies
+# missing/non-packaged transitive dependencies behind ERROR_MOD_NOT_FOUND (0x7E).
+Step "Auditing MinecraftClient.dll dependencies"
+$VsWhere = Join-Path "${env:ProgramFiles(x86)}" "Microsoft Visual Studio\Installer\vswhere.exe"
+$DumpBin = $null
+if (Test-Path $VsWhere) {
+    $VcTools = & $VsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($VcTools) {
+        $DumpBin = Get-ChildItem (Join-Path $VcTools "VC\Tools\MSVC") -Recurse -Filter dumpbin.exe |
+            Where-Object { $_.FullName -match "\\Hostx64\\x64\\" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+    }
+}
+if (-not $DumpBin) { Die "dumpbin.exe not found; cannot audit MinecraftClient.dll imports." }
+Write-Host "--- MinecraftClient.dll direct imports ---"
+& $DumpBin /nologo /DEPENDENTS $PackagedGameDll
+if ($LASTEXITCODE -ne 0) { Die "dumpbin dependency audit failed." }
+Write-Host "--- Packaged DLL inventory ---"
+Get-ChildItem $PkgContent -Filter "*.dll" -File |
+    Sort-Object Name |
+    ForEach-Object { "{0} ({1} bytes)" -f $_.Name, $_.Length }
+
 Write-Host "PackageContent top-level:"
 Get-ChildItem $PkgContent | Format-Table Name, Length -AutoSize
 
